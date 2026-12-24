@@ -1,0 +1,21 @@
+{
+  "appId": "de.sparkompass.ios",
+  "appName": "SparKompass",
+  "webDir": "www",
+  "backgroundColor": "#092B3E",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#092B3E",
+    "scrollEnabled": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true,
+      "launchShowDuration": 400,
+      "launchFadeOutDuration": 250,
+      "backgroundColor": "#092B3E",
+      "showSpinner": false
+    }
+  }
+}
