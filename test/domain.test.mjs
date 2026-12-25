@@ -1,161 +1,53 @@
-import { describe, it } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  epochDayFromIso, parseEuroToCents, formatCentsDe,
-  calculateAccountSummaries, calculateMonthOverview, evaluateBudgetStatuses,
-  normalizeFixedCostMonthly, advanceDueDate, summarizeFixedCosts,
-  compute503020, evaluateSavingsGoal, computeHealthScore, computeSixMonthTrend,
-  simulateCompoundSavings, simulateSubscriptionCut, simulateHouseholdSplit,
-  parseReceiptOcr, exportPlainBackup, importPlainBackup, encryptBackup, decryptBackup,
-  GERMAN_TEMPLATES, computeCategoryAndMerchants,
-} from "../src-web/domain.js";
+import * as M from "../src-web/money.js";
+import { CATEGORIES, EXPENSE, ICONS, INCOME, SHOPS } from "../src-web/data.js";
+import { defaultSettings, emptyState, exampleState } from "../src-web/store.js";
 
-describe("SparKompassDomainTests (21 Android unit tests ported 1:1)", () => {
-  it("01. euroFormatterParsesGermanAndInternationalFormats", () => {
-    assert.equal(parseEuroToCents("1.234,56 €"), 123456);
-    assert.equal(parseEuroToCents("49.95"), 4995);
-    assert.equal(parseEuroToCents("-12,50"), -1250);
-  });
-  it("02. euroFormatterFormatsGermanCentsCleanly", () => {
-    assert.equal(formatCentsDe(123456), "1.234,56 €");
-    assert.equal(formatCentsDe(-500), "-5,00 €");
-  });
-  it("03. accountBalancesHandleIncomeExpenseTransferAndSoftDelete", () => {
-    const accs = [{ id: "a1", name: "Giro", initialBalanceCents: 100000 }, { id: "a2", name: "Spar", initialBalanceCents: 50000 }];
-    const d = epochDayFromIso("2026-12-10");
-    const txs = [
-      { id: "1", type: "INCOME", accountId: "a1", amountCents: 300000, dateEpochDay: d },
-      { id: "2", type: "EXPENSE", accountId: "a1", amountCents: 80000, dateEpochDay: d },
-      { id: "3", type: "TRANSFER", accountId: "a1", toAccountId: "a2", amountCents: 50000, dateEpochDay: d },
-      { id: "4", type: "EXPENSE", accountId: "a1", amountCents: 99900, dateEpochDay: d, isDeleted: true },
-    ];
-    const sum = calculateAccountSummaries(accs, txs, "2026-12");
-    assert.equal(sum[0].balanceCents, 270000);
-    assert.equal(sum[1].balanceCents, 100000);
-  });
-  it("04. transferDoesNotInflateIncomeOrExpensesInOverview", () => {
-    const d = epochDayFromIso("2026-12-10");
-    const ov = calculateMonthOverview([
-      { type: "INCOME", accountId: "a1", amountCents: 200000, dateEpochDay: d },
-      { type: "TRANSFER", accountId: "a1", toAccountId: "a2", amountCents: 100000, dateEpochDay: d },
-    ], [], "2026-12");
-    assert.equal(ov.incomeCents, 200000);
-    assert.equal(ov.expenseCents, 0);
-  });
-  it("05. budgetStatusesTrafficLightThresholdsWork", () => {
-    const d = epochDayFromIso("2026-12-10");
-    const b = [{ category: "GROCERIES", limitCents: 40000 }, { category: "DINING", limitCents: 10000 }, { category: "LEISURE", limitCents: 10000 }];
-    const txs = [
-      { type: "EXPENSE", category: "GROCERIES", amountCents: 20000, dateEpochDay: d },
-      { type: "EXPENSE", category: "DINING", amountCents: 8500, dateEpochDay: d },
-      { type: "EXPENSE", category: "LEISURE", amountCents: 12000, dateEpochDay: d },
-    ];
-    const st = evaluateBudgetStatuses(b, txs, "2026-12");
-    assert.equal(st[0].status, "OK");
-    assert.equal(st[1].status, "WARNING");
-    assert.equal(st[2].status, "EXCEEDED");
-  });
-  it("06. fixedCostIntervalNormalizationIsAccurate", () => {
-    assert.equal(normalizeFixedCostMonthly(12000, "YEARLY"), 1000);
-    assert.equal(normalizeFixedCostMonthly(6000, "QUARTERLY"), 2000);
-  });
-  it("07. advanceDueDateClampsMonthEndSafely", () => {
-    assert.equal(advanceDueDate("2026-01-31", "MONTHLY"), "2026-02-28");
-  });
-  it("08. fixedCostSummaryCountsOverdueAndSinkingFund", () => {
-    const today = epochDayFromIso("2026-12-24");
-    const s = summarizeFixedCosts([
-      { amountCents: 120000, interval: "YEARLY", nextDueDateIso: "2026-12-20" },
-      { amountCents: 50000, interval: "MONTHLY", nextDueDateIso: "2027-01-01" },
-    ], today);
-    assert.equal(s.overdueCount, 1);
-    assert.equal(s.sinkingFundMonthlyCents, 10000);
-    assert.equal(s.monthlyTotalCents, 60000);
-  });
-  it("09. fiftyThirtyTwentyBreakdownComputesBuckets", () => {
-    const d = epochDayFromIso("2026-12-10");
-    const r = compute503020([
-      { type: "INCOME", amountCents: 300000, dateEpochDay: d },
-      { type: "EXPENSE", category: "HOUSING", amountCents: 150000, dateEpochDay: d },
-      { type: "EXPENSE", category: "DINING", amountCents: 60000, dateEpochDay: d },
-      { type: "EXPENSE", category: "SAVINGS", amountCents: 60000, dateEpochDay: d },
-    ], "2026-12");
-    assert.equal(r.needsPercent, 50);
-    assert.equal(r.wantsPercent, 20);
-    assert.equal(r.savingsPercent, 20);
-  });
-  it("10. savingsGoalProgressCalculatesMonthsAndCompletion", () => {
-    const g = evaluateSavingsGoal({ targetCents: 100000, currentCents: 40000, monthlyPlanCents: 15000 });
-    assert.equal(g.percent, 40);
-    assert.equal(g.monthsRemaining, 4);
-    assert.equal(evaluateSavingsGoal({ targetCents: 50000, currentCents: 60000, monthlyPlanCents: 5000 }).isCompleted, true);
-  });
-  it("11. healthScoreRewardsHighSavingsAndEmergencyFund", () => {
-    const high = computeHealthScore({ savingsRatePercent: 25, emergencyMonths: 5, exceededBudgets: 0 });
-    const low = computeHealthScore({ savingsRatePercent: 0, emergencyMonths: 0, exceededBudgets: 3 });
-    assert.ok(high >= 90);
-    assert.ok(high > low + 50);
-  });
-  it("12. sixMonthTrendAlwaysReturnsSixOrderedPoints", () => {
-    const tr = computeSixMonthTrend([], "2026-12");
-    assert.equal(tr.length, 6);
-    assert.equal(tr[0].ym, "2026-07");
-    assert.equal(tr[5].ym, "2026-12");
-  });
-  it("13. compoundSavingsSimulatorComputesInterestAndRealValue", () => {
-    const r = simulateCompoundSavings({ initialCents: 100000, monthlyCents: 20000, annualInterestPercent: 5.0, years: 10, annualInflationPercent: 2.0 });
-    assert.ok(r.totalInterestCents > 0);
-    assert.ok(r.finalBalanceCents > r.totalContributedCents);
-    assert.ok(r.inflationAdjustedCents < r.finalBalanceCents);
-  });
-  it("14. subscriptionCutSimulatorScalesAcrossHorizons", () => {
-    const r = simulateSubscriptionCut(2500);
-    assert.equal(r.saved1YearCents, 30000);
-    assert.equal(r.saved5YearsCents, 150000);
-    assert.ok(r.saved10YearsInvestedCents > r.saved5YearsCents * 2);
-  });
-  it("15. householdSplitCalculatorHandlesEqualAndProportional", () => {
-    const r = simulateHouseholdSplit({ totalMonthlyCents: 200000, income1Cents: 300000, income2Cents: 200000 });
-    assert.equal(r.person1EqualCents, 100000);
-    assert.equal(r.person1ProportionalCents, 120000);
-    assert.equal(r.person2ProportionalCents, 80000);
-  });
-  it("16. ocrParserDetectsGermanSupermarketReceipt", () => {
-    const r = parseReceiptOcr("REWE Markt GmbH\n12.12.2026\nSUMME EUR 48,75");
-    assert.equal(r.merchant, "REWE");
-    assert.equal(r.category, "GROCERIES");
-    assert.equal(r.amountCents, 4875);
-    assert.equal(r.dateIso, "2026-12-12");
-  });
-  it("17. ocrParserDetectsDrugstoreAndGasStationReceipts", () => {
-    assert.equal(parseReceiptOcr("dm-drogerie markt\nGESAMT 19,90 €").category, "HEALTH");
-    assert.equal(parseReceiptOcr("ARAL Tankstelle\nSumme 68,40 EUR").category, "MOBILITY");
-  });
-  it("18. backupManagerRoundTripsJsonAndAes256Gcm", async () => {
-    const st = { accounts: [{ id: "a1", name: "Giro" }], transactions: [], budgets: [], recurringBills: [], savingsGoals: [] };
-    assert.equal(importPlainBackup(exportPlainBackup(st)).accounts[0].name, "Giro");
-    const enc = await encryptBackup(st, "SparSicher2026!");
-    assert.equal(enc.includes("Giro"), false);
-    const dec = await decryptBackup(enc, "SparSicher2026!");
-    assert.equal(dec.accounts[0].name, "Giro");
-  });
-  it("19. backupManagerRejectsWrongPassword", async () => {
-    const enc = await encryptBackup({ accounts: [{ id: "a1", name: "Giro" }] }, "Richtig123!");
-    await assert.rejects(() => decryptBackup(enc, "Falsch123!"));
-  });
-  it("20. germanTemplatesContainRichDefaults", () => {
-    assert.ok(GERMAN_TEMPLATES.accounts.length >= 3);
-    assert.ok(GERMAN_TEMPLATES.recurringBills.length >= 5);
-  });
-  it("21. categoryBreakdownAndTopMerchantsRankCorrectly", () => {
-    const d = epochDayFromIso("2026-12-10");
-    const r = computeCategoryAndMerchants([
-      { type: "EXPENSE", category: "GROCERIES", merchant: "REWE", amountCents: 6000, dateEpochDay: d },
-      { type: "EXPENSE", category: "GROCERIES", merchant: "REWE", amountCents: 4000, dateEpochDay: d },
-      { type: "EXPENSE", category: "DINING", merchant: "Pizzeria", amountCents: 3500, dateEpochDay: d },
-    ], "2026-12");
-    assert.equal(r.categories[0].category, "GROCERIES");
-    assert.equal(r.categories[0].amountCents, 10000);
-    assert.equal(r.topMerchants[0].merchant, "REWE");
-  });
+const d = M.fromIso, eq = assert.deepEqual;
+const state = (set = {}) => { const s = emptyState(); Object.assign(s.settings, set); M.make(s, "accounts", { name: "Giro" }); return s; };
+const tx = (s, day, amountCents, o = {}) => M.make(s, "transactions", { dateEpochDay: d(day), amountCents, accountId: 1, title: "x", category: "GROCERIES", ...o });
+const bill = (s, day, amountCents, o = {}) => M.make(s, "recurringBills", { title: "Miete", nextDueEpochDay: d(day), amountCents, accountId: 1, ...o });
+
+test("Beträge", () => { eq(["1.234,56", "12.34", "1.200", "-5", "−3,5 €", "abc", "", "1,2,3"].map(M.cents), [123456, 1234, 120000, -500, -350, null, null, null]); assert.equal(M.eur(-123456), "−1.234,56 €"); assert.equal(M.eur(500, true), "+5,00 €"); assert.equal(M.eur0(-40), "0 €"); assert.equal(M.plain(1050), "10,50"); });
+test("Geldmonat ab Zahltag", () => { const n = M.periodOf(d("2026-10-14"), 25); assert.equal(M.iso(M.periodFrom(n, 25)), "2026-09-25"); assert.equal(M.iso(M.periodTo(n, 25)), "2026-10-24"); assert.equal(M.periodOf(d("2027-01-01")), 2027 * 12); assert.equal(M.iso(M.periodTo(M.periodOf(d("2026-12-31")))), "2026-12-31"); assert.equal(M.periodName(n, 25), "25.9. bis 24.10."); });
+test("Kontostände mit Umbuchung", () => { const s = state(); M.make(s, "accounts", { name: "Spar", initialBalanceCents: 1000 }); tx(s, "2026-10-01", 500, { type: "INCOME" }); tx(s, "2026-10-02", 200); tx(s, "2026-10-03", 100, { type: "TRANSFER", toAccountId: 2 }); tx(s, "2026-10-04", 999, { isDeleted: true }); tx(s, "2026-11-04", 999); const b = M.balances(s, d("2026-10-14")); eq([b.get(1), b.get(2)], [200, 1100]); });
+test("Termine behalten den Monatsletzten", () => { const s = state(), b = bill(s, "2026-12-31", 100); const seen = []; for (let i = 0; i < 5; i++) { seen.push(M.iso(b.nextDueEpochDay)); M.bookBill(s, b); } eq(seen, ["2026-12-31", "2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"]); assert.equal(s.transactions.length, 5); assert.equal(M.iso(M.advance(d("2027-02-28"), "MONTHLY")), "2027-03-28"); assert.equal(M.iso(M.advance(d("2028-02-29"), "YEARLY")), "2029-02-28"); eq(M.dues(bill(s, "2026-10-01", 1, { interval: "WEEKLY" }), d("2026-10-16")).length, 3); eq(M.dues(bill(s, "2026-10-01", 1, { isActive: false }), d("2026-10-16")), []); });
+test("Feste Kosten im Monat", () => { const s = state(); bill(s, "2026-11-01", 80000); bill(s, "2026-11-01", 12000, { interval: "YEARLY" }); bill(s, "2026-11-01", 1000, { interval: "WEEKLY" }); bill(s, "2026-11-01", 5, { type: "INCOME" }); const f = M.fixedSummary(s); eq([f.month, f.year, f.reserve, f.count], [85333, 1024000, 1000, 3]); });
+test("Kompass: Tagesbudget und Nadel", () => {
+  const s = state(); tx(s, "2026-10-01", 310000, { type: "INCOME", category: "SALARY" }); const b = bill(s, "2026-10-02", 100000); M.bookBill(s, b); bill(s, "2026-10-20", 55000); M.make(s, "savingsGoals", { title: "x", targetAmountCents: 999999, monthlyContributionCents: 0 });
+  tx(s, "2026-10-05", 50000); tx(s, "2026-10-11", 1000); const c = M.course(s, M.periodOf(d("2026-10-11")), d("2026-10-11")); eq([c.pool, c.spent, c.daysLeft, c.perDay, c.spentToday, c.today], [155000, 51000, 21, 5000, 1000, 4000]); assert.equal(c.over, 51000 - 55000); assert.ok(c.needle < 0 && c.needle > -1);
+  s.savingsGoals[0].monthlyContributionCents = 31000; assert.equal(M.course(s, M.periodOf(d("2026-10-11")), d("2026-10-11")).pool, 124000); M.putAside(s, s.savingsGoals[0], 40000, d("2026-10-03")); assert.equal(M.course(s, M.periodOf(d("2026-10-11")), d("2026-10-11")).pool, 115000);
 });
+test("Kompass: erster Monat zählt ab dem Einrichten", () => { const s = state({ startedDay: d("2026-10-16") }); bill(s, "2026-11-01", 310000, { type: "INCOME", category: "SALARY" }); bill(s, "2026-11-02", 155000); const c = M.course(s, M.periodOf(d("2026-10-16")), d("2026-10-16")); assert.equal(c.pool, 80000); assert.equal(c.perDay, 5000); assert.ok(c.known); });
+test("Kompass: überfällige Kosten und fehlende Einnahmen", () => { const s = state(); bill(s, "2026-09-30", 5000); const c = M.course(s, M.periodOf(d("2026-10-11")), d("2026-10-11")); assert.equal(c.fixed, 10000); assert.equal(c.known, false); assert.equal(c.needle, 1); assert.equal(M.course(s, M.periodOf(d("2026-08-11")), d("2026-10-11")).fixed, 0); });
+test("Serie im Tagesbudget", () => { const s = state(); tx(s, "2026-10-01", 310000, { type: "INCOME" }); tx(s, "2026-10-07", 20000); tx(s, "2026-10-09", 9000); const now = d("2026-10-11"); assert.equal(M.streak(s, M.course(s, M.periodOf(now), now), now), 3); });
+test("Umschläge mit Übertrag", () => {
+  const s = state(); tx(s, "2026-07-20", 100); tx(s, "2026-08-05", 6000); tx(s, "2026-09-05", 13000); tx(s, "2026-10-05", 9000); M.make(s, "budgets", { category: "GROCERIES", monthlyLimitCents: 10000, rolloverEnabled: true }); const e = M.envelopes(s, M.periodOf(d("2026-10-11")))[0];
+  eq([e.carry, e.total, e.left, e.level], [1000, 11000, 2000, "low"]); s.budgets[0].rolloverEnabled = false; assert.equal(M.envelopes(s, M.periodOf(d("2026-10-11")))[0].total, 10000); tx(s, "2026-10-06", 2000); assert.equal(M.envelopes(s, M.periodOf(d("2026-10-11")))[0].level, "over");
+});
+test("Vorschlag für Umschläge", () => { const s = state(); tx(s, "2026-08-05", 6100); tx(s, "2026-09-05", 8000); tx(s, "2026-10-05", 99900); eq(M.suggestBudgets(s, d("2026-10-11")), [["GROCERIES", 8000]]); eq(M.suggestBudgets(state(), 1), []); });
+test("Sparziel", () => { const g = { targetAmountCents: 100000, currentAmountCents: 40000, monthlyContributionCents: 10000, targetEpochDay: d("2027-02-01") }; eq(M.goalPlan(g, d("2026-10-11")), { left: 60000, pct: 40, months: 6, need: 15000 }); assert.equal(M.goalPlan({ ...g, monthlyContributionCents: 0 }, 1).months, null); });
+test("Notgroschen", () => { const s = state(); M.make(s, "accounts", { name: "T", type: "SAVINGS", initialBalanceCents: 300000 }); tx(s, "2026-09-05", 100000); eq(M.cushion(s, d("2026-10-11")), { saved: 300000, month: 100000, months: 3 }); });
+test("Auswertung", () => { const s = state(); tx(s, "2026-10-01", 1000, { type: "INCOME", category: "SALARY" }); tx(s, "2026-10-02", 300, { merchant: "Rewe" }); tx(s, "2026-10-03", 200, { merchant: "Kino", category: "LEISURE" }); tx(s, "2026-10-03", 77, { type: "TRANSFER", toAccountId: 1 }); const b = M.breakdown(s, d("2026-10-01"), d("2026-10-31")); eq([b.income, b.expense, b.rest, b.cats[0], b.shops[0], b.bucket], [1000, 500, 500, ["GROCERIES", 300], ["Rewe", 300, 1], { NEED: 300, WANT: 200, SAVING: 500 }]); assert.equal(M.trend(s, M.periodOf(d("2026-10-11"))).length, 6); });
+test("Wiederholungen und Abos", () => { const s = state(); for (const x of ["2026-08-10", "2026-09-10", "2026-10-10"]) tx(s, x, 1299, { merchant: "Netflix", category: "SUBSCRIPTIONS" }); tx(s, "2026-10-01", 500, { merchant: "Rewe" }); assert.equal(M.repeats(s, d("2026-10-11"))[0].merchant, "Netflix"); assert.equal(M.findSubscriptions(s, d("2026-10-11")).length, 1); bill(s, "2026-11-10", 1299, { title: "Netflix" }); assert.equal(M.findSubscriptions(s, d("2026-10-11")).length, 0); });
+test("Rechner", () => { const c = M.compound(0, 10000, 0, 10); eq([c.end, c.interest, c.rows.length], [1200000, 0, 10]); assert.equal(M.compound(100000, 0, 12, 1).end, 112683); eq(M.split(10001, 3000, 1000), [7501, 2500]); eq(M.split(101, 0, 0), [51, 50]); });
+test("Händler nur als ganzes Wort", () => { assert.equal(M.shop("ESPRESSO BAR"), null); assert.equal(M.shop("ESSO Station").name, "Esso"); assert.equal(M.shop("Netto 7% 3,20"), null); assert.equal(M.shop("Netto Marken-Discount").name, "Netto"); assert.equal(M.shop("H&M Hennes").name, "H&M"); for (const [, , c] of SHOPS) assert.ok(CATEGORIES[c]); });
+test("Kassenbon", () => {
+  const now = d("2026-10-14"); eq(M.readReceipt("REWE Markt GmbH\nMilch 1,19 A\nBrot 2,49 A\nSUMME EUR 48,75\nGegeben BAR 50,00\nRückgeld 1,25\nNetto 45,56 MwSt 3,19\n12.10.2026 17:03", now), { merchant: "Rewe", category: "GROCERIES", amount: 4875, day: d("2026-10-12") });
+  eq(M.readReceipt("Blumen Schmidt\nStrauß 1.234,50\nGesamt\n1.234,50", now), { merchant: "Blumen Schmidt", category: "OTHER", amount: 123450, day: null }); assert.equal(M.readReceipt("", now).amount, null); assert.equal(M.readReceipt("Laden\nSumme 5,00\n31.02.2026", now).day, null);
+});
+test("Kontoauszug: Sparkasse, DKB, N26", () => {
+  const s = state(); tx(s, "2026-10-12", 4875, { merchant: "Rewe" }); bill(s, "2026-10-15", 82000, { title: "Miete" }); tx(s, "2026-09-01", 1500, { merchant: "Blumen Schmidt", category: "GIFTS" });
+  const a = M.readBank('"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Beguenstigter/Zahlungspflichtiger";"Betrag";"Waehrung"\n"DE1";"13.10.26";"13.10.26";"KARTENZAHLUNG";"REWE SAGT DANKE";"REWE Markt GmbH";"-48,75";"EUR"\n"DE1";"15.10.26";"15.10.26";"DAUERAUFTRAG";"Wohnung 3";"Hausverwaltung";"-820,00";"EUR"\n"DE1";"14.10.26";"";"";"Strauß; rot";"Blumen Schmidt";"-1.020,00";"EUR"\n', s);
+  eq(a.map((x) => [x.name, x.amount, x.type, x.category, x.dup, x.billId]), [["Rewe", 4875, "EXPENSE", "GROCERIES", true, null], ["Hausverwaltung", 82000, "EXPENSE", "HOUSING", false, 1], ["Blumen Schmidt", 102000, "EXPENSE", "GIFTS", false, null]]);
+  const b = M.readBank('"Girokonto";"DE12"\n""\n"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)"\n"01.10.26";"01.10.26";"Gebucht";"Muster AG";"Ich";"Gehalt Oktober";"Eingang";"DE";"2.780,00"', s); eq([b[0].name, b[0].category, b[0].type], ["Muster AG", "SALARY", "INCOME"]);
+  const c = M.readBank('"Date","Payee","Account number","Transaction type","Payment reference","Amount (EUR)"\n"2026-10-03","Lidl","","MasterCard Payment","","-12.34"', s); eq([c[0].amount, M.iso(c[0].day)], [1234, "2026-10-03"]); assert.equal(M.readBank("Hallo;Welt", s), null); assert.equal(M.decodeText(Uint8Array.from([77, 252, 108, 108])), "Müll");
+});
+test("CSV schützt vor Formeln", () => { const s = state(); tx(s, "2026-10-12", 1234, { merchant: "=1+1;x" }); const c = M.csv(s, s.transactions); assert.match(c, /12\.10\.2026;Ausgabe;-12,34;Lebensmittel;"'=1\+1;x"/); });
+test("Sicherung", async () => {
+  const s = exampleState(defaultSettings()), b = await M.encrypt(M.payload(s), "geheim1"); assert.equal(String.fromCharCode(...b.slice(0, 4)), "SKB1"); eq(M.readPayload(await M.decrypt(b, "geheim1")).transactions, s.transactions); await assert.rejects(M.decrypt(b, "falsch1")); assert.throws(() => M.readPayload({ profiles: [] })); assert.throws(() => M.readPayload({ app: "X", accounts: [], transactions: [] }));
+  const p = M.readPayload({ accounts: [], transactions: [{ id: 1, amountCents: 100, category: "NEU", accountId: 9, fremd: 1 }, { id: 2, amountCents: 0 }, { id: 3, amountCents: 5, type: "TRANSFER" }], savingsContributions: [{ id: 1, goalId: 5 }] }); eq([p.accounts.length, p.transactions.length, p.transactions[0].category, p.transactions[0].accountId, p.savingsContributions.length], [1, 1, "OTHER", 1, 0]);
+});
+test("PIN", () => { assert.ok(M.verifyPin("1234", M.hashPin("1234"))); assert.ok(!M.verifyPin("1235", M.hashPin("1234"))); assert.ok(!M.verifyPin("", M.hashPin(""))); });
+test("Beispiel und Listen", () => { const s = exampleState(defaultSettings()), now = M.today(), c = M.course(s, M.periodOf(now), now); assert.ok(c.known && c.pool > 0); assert.ok(s.recurringBills.every((b) => b.nextDueEpochDay > now)); assert.ok(M.balances(s, now).get(1) > 0); eq([...EXPENSE, ...INCOME].filter((k) => !CATEGORIES[k]), []); assert.ok(Object.keys(ICONS).length > 5); });

@@ -1,3 +1,0 @@
-NSCameraUsageDescription = "SparKompass uses the camera to scan receipts locally via OCR.";
-NSPhotoLibraryUsageDescription = "SparKompass imports selected receipt photos locally.";
-NSFaceIDUsageDescription = "Use Face ID to unlock SparKompass.";

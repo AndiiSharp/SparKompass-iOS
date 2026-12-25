@@ -7,15 +7,15 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>de</string>
 	<key>CFBundleLocalizations</key>
-	<array><string>de</string><string>en</string></array>
+	<array><string>de</string></array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>SparKompass nutzt die Kamera, um Kassenbons und Rechnungen zu scannen. Die Bilder bleiben auf deinem Gerät.</string>
+	<string>SparKompass nutzt die Kamera, um Kassenbons zu lesen und Belege zu fotografieren. Die Bilder bleiben auf deinem Gerät.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>SparKompass liest von dir ausgewählte Fotos von Kassenbons und Rechnungenn ein. Die Bilder bleiben auf deinem Gerät.</string>
+	<string>SparKompass übernimmt von dir ausgewählte Fotos von Belegen. Die Bilder bleiben auf deinem Gerät.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Mit Face ID entsperrst du deine Verträge.</string>
+	<string>Mit Face ID entsperrst du SparKompass.</string>
 	<key>CFBundleDisplayName</key>
         <string>SparKompass</string>
 	<key>CFBundleExecutable</key>

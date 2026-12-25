@@ -1,3 +1,3 @@
-NSCameraUsageDescription = "SparKompass nutzt die Kamera, um Kassenbons lokal per OCR auszulesen.";
-NSPhotoLibraryUsageDescription = "SparKompass importiert ausgewählte Belegfotos lokal.";
-NSFaceIDUsageDescription = "Mit Face ID entsperrst du dein Haushaltsbuch.";
+NSCameraUsageDescription = "SparKompass nutzt die Kamera, um Kassenbons zu lesen und Belege zu fotografieren. Die Bilder bleiben auf deinem Gerät.";
+NSPhotoLibraryUsageDescription = "SparKompass übernimmt von dir ausgewählte Fotos von Belegen. Die Bilder bleiben auf deinem Gerät.";
+NSFaceIDUsageDescription = "Mit Face ID entsperrst du SparKompass.";

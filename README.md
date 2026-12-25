@@ -1,7 +1,11 @@
-# SparKompass iOS (v1.0)
+# SparKompass für iOS
 
-100 % offline Haushaltsbuch, Budget- & Spar-Cockpit für iPhone.
+Haushaltsbuch mit Tagesbudget, festen Kosten und Sparzielen. Ohne Bankzugang, ohne Konto, ohne Werbung, ohne Internet.
 
-- **Tests:** 21/21 aus `SparKompassDomainTests.kt` portiert (`npm ci && npm test && npm run build`)
+Budget book with a daily allowance, fixed costs and savings goals. No bank login, no account, no ads, no internet. The app is in German.
 
-Copyright © 2026 Andrej Uvalic. Alle Rechte vorbehalten.
+- Web-Oberfläche: `src-web/` (Vanilla JS, Capacitor), iOS-Projekt: `ios/`
+- `npm ci && npm test && npm run build && npx cap sync ios`
+- [Support](https://andiisharp.github.io/SparKompass-iOS/support.html) · [Datenschutz / Privacy](https://andiisharp.github.io/SparKompass-iOS/privacy.html)
+
+© 2026 Andrej Uvalic. Alle Rechte vorbehalten. / All rights reserved.
